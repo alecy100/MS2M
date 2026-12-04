@@ -5,6 +5,31 @@ a Video Links section with direct links to your demo and technical walkthrough v
 an Evaluation section that presents any quantitative results, accuracy metrics, or qualitative outcomes from testing,
 and an Individual Contributions section for group projects that describes who did what.
 
+# **MS2M: De-Novo generation of molecular structures from mass spectra using encoder-decoder bridging**
+
+## What it Does
+Our project was developed in response to the Enveda CASMI 2026 competition, which challenges participants to perform molecular structure elucidation by predicting a molecule's 2D chemical structure, encoded in a standardized string representation, from its corresponding mass spectrometry data. To address this task, we implemented an encoder-decoder architecture that integrates pretrained models for spectral representation learning and molecular structure generation. We evaluated multiple bridging architectures and hyperparameter configurations to optimize information transfer between the encoder and decoder, systematically comparing their performance to identify the configuration that achieved the best predictive results.
+
+## Quick Start
+Please see SETUP.md for full installation instructions and requirements.
+
+Once set up, you will see the following project structure:
+
+src/ — Core source code shared across the project. Contains data.py for data loading.
+
+models/ — Standalone Python implementations of.
+
+notebooks/ — Jupyter notebooks for exploration, experimentation, and final evaluation.
+
+## Video Links
+
+
+## Evaluation
+We tested 4 different bridges (auxiliary model mlp, auxiliary resampler, no auxiliary model mlp, and no auxiliary resampler).
+
+## Individual Contributions
+
+
 project/
 ├── src/
 │   ├── data.py          # SpecSmiles Dataset, collate fn, spectrum augmentations
