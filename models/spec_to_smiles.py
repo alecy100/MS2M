@@ -97,6 +97,36 @@ class ResamplerBridge(nn.Module):
 BRIDGES = {"mlp": MLPBridge, "resampler": ResamplerBridge}
 
 
+# --------------------------------------------------------------------------- #
+# Auxiliary head (interpretability / regulariser)
+# --------------------------------------------------------------------------- #
+MACCS_BITS = 166      # RDKit's MACCS fingerprint has 167 bits; bit 0 is always 0, so it is dropped
+
+
+class MACCSHead(nn.Module):
+    """Predicts the MACCS keys of the molecule from the bridge's prefix vectors.
+
+    LayerNorm -> Linear -> GELU -> Dropout -> Linear, on the masked mean of the prefix.
+    The LayerNorm matters: the prefix is initialised at token-embedding scale (std ~ 0.02),
+    far too small for a freshly initialised MLP to learn from directly.
+    """
+
+    def __init__(self, d_in: int, n_bits: int = MACCS_BITS, hidden: int = 512, dropout: float = 0.1):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.LayerNorm(d_in),
+            nn.Linear(d_in, hidden),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden, n_bits),
+        )
+
+    def forward(self, prefix, mask):
+        m = mask.unsqueeze(-1).to(prefix.dtype)                          # (B, K, 1)
+        pooled = (prefix * m).sum(1) / m.sum(1).clamp(min=1.0)           # (B, d_in)
+        return self.net(pooled)                                          # (B, n_bits) logits
+
+
 def build_bridge(name: str, d_enc: int, d_dec: int, **kwargs) -> nn.Module:
     if name not in BRIDGES:
         raise ValueError(f"Unknown bridge '{name}'. Options: {sorted(BRIDGES)}")
@@ -112,7 +142,9 @@ class SpecToSmiles(nn.Module):
                  d_enc: int = 1024,
                  freeze_encoder: bool = True, freeze_decoder: bool = True,
                  match_prefix_scale: bool = True, use_position_ids: bool = True,
-                 gen_use_cache: bool = True):
+                 gen_use_cache: bool = True,
+                 maccs_dim: int = 0, maccs_hidden: int = 512, maccs_dropout: float = 0.1,
+                 aux_weight: float = 0.0):
         super().__init__()
         self.encoder = encoder
         self.decoder = decoder
@@ -138,6 +170,11 @@ class SpecToSmiles(nn.Module):
             with torch.no_grad():
                 self.bridge.out_norm.weight.fill_(emb.std().item())
                 self.bridge.out_norm.bias.zero_()
+
+        # optional auxiliary head on the bridge output; gradients flow into the bridge
+        self.aux_weight = aux_weight
+        self.maccs_head = (MACCSHead(d_dec, maccs_dim, maccs_hidden, maccs_dropout)
+                           if maccs_dim > 0 else None)
 
         self.set_frozen(freeze_encoder, freeze_decoder)
 
@@ -196,10 +233,21 @@ class SpecToSmiles(nn.Module):
         pmask = pmask.gather(1, order)
         return (prefix, pmask, h) if return_enc else (prefix, pmask)
 
-    def forward(self, spec, input_ids, attention_mask, labels=None):
+    def forward(self, spec, input_ids, attention_mask, labels=None, maccs=None):
         """Teacher-forced pass. NOTE: returned logits are in *packed* order (real positions first,
-        padding last), so use the returned .loss rather than re-deriving a loss from the logits."""
+        padding last), so use the returned .loss rather than re-deriving a loss from the logits.
+
+        maccs: optional (B, MACCS_BITS) 0/1 targets. If given (training only), the returned .loss is
+        lm_loss + aux_weight * maccs_loss, and the parts are attached as .lm_loss and .maccs_loss.
+        Without it (validation, generation) .loss is the pure language-model loss, so runs with and
+        without the auxiliary head stay directly comparable."""
+        if maccs is not None and self.maccs_head is None:
+            raise ValueError("maccs targets given but the model was built without a MACCS head")
         prefix, pmask = self.encode(spec)
+        aux = None
+        if maccs is not None:
+            logits_m = self.maccs_head(prefix, pmask).float()
+            aux = F.binary_cross_entropy_with_logits(logits_m, maccs.to(logits_m.dtype))
         tok = self.decoder.get_input_embeddings()(input_ids)
         x = torch.cat([prefix.to(tok.dtype), tok], dim=1)
         mask = torch.cat([pmask.long(), attention_mask.long()], dim=1)
@@ -218,8 +266,21 @@ class SpecToSmiles(nn.Module):
         kwargs = {}
         if self.use_position_ids:                      # real positions are now 0..n-1 contiguous
             kwargs["position_ids"] = (mask.cumsum(1) - 1).clamp(min=0)
-        return self.decoder(inputs_embeds=x, attention_mask=mask, labels=labels,
-                            use_cache=False, **kwargs)
+        out = self.decoder(inputs_embeds=x, attention_mask=mask, labels=labels,
+                           use_cache=False, **kwargs)
+        if aux is not None:
+            out.lm_loss = out.loss.detach()
+            out.maccs_loss = aux.detach()
+            out.loss = out.loss + self.aux_weight * aux
+        return out
+
+    @torch.no_grad()
+    def predict_maccs(self, spec) -> torch.Tensor:
+        """(B, MACCS_BITS) probabilities of each MACCS key, for interpretability analysis."""
+        if self.maccs_head is None:
+            raise ValueError("model was built without a MACCS head")
+        prefix, pmask = self.encode(spec)
+        return torch.sigmoid(self.maccs_head(prefix, pmask).float())
 
     @torch.no_grad()
     def generate(self, spec, bos_id: int, batched: bool = False, **gen_kwargs):
