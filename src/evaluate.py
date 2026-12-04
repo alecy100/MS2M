@@ -264,6 +264,45 @@ def signal_vs_null(path, first=None, shifts=(1, 7, 13, 23, 37),
     return pd.DataFrame(out).T.round(3)
 
 
+def compare_signal(path_a, path_b, shifts=(1, 7, 13, 23, 37),
+                   keys=("tanimoto_top1", "tanimoto_best"), n_boot=2000, seed=0):
+    """Paired comparison of two candidate files (same spectra): where did B's gain over A come from?
+
+    For each key it reports how much the *correct-pairing* score changed, how much the *mismatched*
+    (generic) score changed, and the difference of the two, `signal_change`: the part of the gain that
+    depends on having the right spectrum. The 95% interval is a bootstrap over spectra of the
+    per-spectrum paired difference, so it is valid for comparing the two runs on these same spectra.
+    """
+    def load(path):
+        return {r["idx"]: r for r in (json.loads(l) for l in Path(path).read_text().splitlines() if l.strip())}
+
+    A, B = load(path_a), load(path_b)
+    ids = sorted(set(A) & set(B))
+    n = len(ids)
+    shifts = [s for s in shifts if s % n != 0]
+    if not shifts:
+        raise ValueError("too few shared spectra for the requested shifts")
+    truth = [A[i]["smiles"] for i in ids]
+
+    def scores(rows, shift):
+        return pd.DataFrame([score_spectrum(truth[(j + shift) % n], rows[i]["cands"], rows[i].get("logps"))
+                             for j, i in enumerate(ids)])
+
+    ra, rb = scores(A, 0), scores(B, 0)
+    na, nb = [scores(A, s) for s in shifts], [scores(B, s) for s in shifts]
+    idx = np.random.default_rng(seed).integers(0, n, (n_boot, n))
+    out = {}
+    for k in keys:
+        d_correct = rb[k].to_numpy() - ra[k].to_numpy()
+        d_null = np.mean([x[k].to_numpy() for x in nb], axis=0) - np.mean([x[k].to_numpy() for x in na], axis=0)
+        d_signal = d_correct - d_null
+        boots = d_signal[idx].mean(axis=1)
+        out[k] = {"correct_change": d_correct.mean(), "mismatched_change": d_null.mean(),
+                  "signal_change": d_signal.mean(),
+                  "ci_low": np.percentile(boots, 2.5), "ci_high": np.percentile(boots, 97.5)}
+    return pd.DataFrame(out).T.round(3)
+
+
 def score_file(path, ks=(1, 5, 10, 25)):
     """Score a candidates file. Returns (per-spectrum DataFrame, summary dict)."""
     rows = []
