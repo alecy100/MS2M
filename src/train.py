@@ -295,10 +295,13 @@ def load_for_eval(cfg: Config, device):
 
 
 def generate_eval(cfg: Config, n_spectra: int = 300, n_candidates: int = 25, seed: int = 0,
-                  split: str = "val", temperature: float = 1.0, device=None) -> dict:
+                  split: str = "val", temperature: float = 1.0, device=None, skip: int = 0) -> dict:
     """Sample candidates for a fixed subset of `split`, write them to a jsonl file, score them.
 
     Use split="val" while developing. split="test" is for the single final model, once.
+    skip=cfg.val_n takes the spectra right after the fixed subset used for validation loss and early
+    stopping, so generation is scored on spectra that never influenced checkpoint selection.
+    skip=0 (default) reproduces the original subset, which is contained in that early-stopping subset.
     """
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     if split == "test":
@@ -307,9 +310,12 @@ def generate_eval(cfg: Config, n_spectra: int = 300, n_candidates: int = 25, see
     model, tokenizer = load_for_eval(cfg, device)
     loaders, _ = build_data(cfg, model, tokenizer, folds=(split,))
     ds = loaders[split].dataset
-    idx = fixed_subset(n_spectra, len(ds), seed)
+    if skip + n_spectra > len(ds):
+        raise ValueError(f"skip={skip} + n_spectra={n_spectra} exceeds the {len(ds)} spectra in '{split}'")
+    idx = fixed_subset(skip + n_spectra, len(ds), seed)[skip:]   # same ordering as make_val_loader for seed=0
     torch.manual_seed(seed)
     tag = "" if temperature == 1.0 else f"_T{temperature}"      # different temperatures never share a file
+    tag += f"_skip{skip}" if skip else ""                       # nor do different spectrum subsets
     out = run_dir / f"gen_{split}{tag}.jsonl"
     E.generate_file(model, tokenizer, ds, idx, out, device, n=n_candidates, temperature=temperature)
     df, summary = E.score_file(out)
