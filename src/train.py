@@ -26,7 +26,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Subset
 
-from models.spec_to_smiles import build_model
+from models.spec_to_smiles import MACCS_BITS, build_model
 from src import data as D
 from src import evaluate as E
 from src.config import Config
@@ -55,7 +55,9 @@ def _bridge_kwargs(cfg: Config) -> dict:
 def build_model_from_cfg(cfg: Config, device):
     model, tokenizer = build_model(
         bridge=cfg.bridge, bridge_kwargs=_bridge_kwargs(cfg), encoder_ckpt=cfg.encoder_ckpt,
-        decoder=cfg.decoder, decoder_revision=cfg.decoder_revision)
+        decoder=cfg.decoder, decoder_revision=cfg.decoder_revision,
+        maccs_dim=MACCS_BITS if cfg.aux_weight > 0 else 0, maccs_hidden=cfg.maccs_hidden,
+        maccs_dropout=cfg.maccs_dropout, aux_weight=cfg.aux_weight)
     model = model.to(device)
     n_fixed = model.fix_random_features(cfg.feature_seed)     # deterministic decoder (0 modules = no-op)
     print(f"model built | fixed random-feature modules: {n_fixed} | {model.summary()}")
@@ -68,10 +70,12 @@ def build_data(cfg: Config, model, tokenizer, folds=("train", "val")):
     bos, eos = tokenizer.bos_token_id, tokenizer.eos_token_id
     pad = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos
     cache = D.build_token_cache(df["smiles"].unique(), tokenizer, bos, eos)
+    maccs = D.build_maccs_cache(df["smiles"].unique()) if cfg.aux_weight > 0 else None
     pre = D.make_preprocessor(model.encoder)
     aug = D.Augment(cfg.intensity_noise, cfg.peak_dropout, cfg.mz_jitter)
     loaders = D.make_loaders(df, pre, cache, pad_id=pad, batch_size=cfg.batch_size, augment=aug,
-                             train_max_len=cfg.train_max_len, num_workers=cfg.num_workers, folds=folds)
+                             train_max_len=cfg.train_max_len, maccs_cache=maccs,
+                             num_workers=cfg.num_workers, folds=folds)
     return loaders, pad
 
 
@@ -108,7 +112,7 @@ def make_optimizer(model, cfg: Config):
     for name, p in model.named_parameters():
         if not p.requires_grad:
             continue
-        if name.startswith("bridge."):
+        if name.startswith(("bridge.", "maccs_head.")):
             (bridge_plain if p.ndim == 1 else bridge_decay).append(p)   # no decay on norms/biases
         else:
             other.append(p)                                            # LoRA adapters
@@ -176,17 +180,23 @@ def train(cfg: Config, model, train_loader, val_loader, run_dir: Path, device, a
     model.train()                                       # frozen encoder/decoder stay in eval mode
     print(f"training: {total} optimizer steps ({steps_per_epoch}/epoch), "
           f"effective batch {cfg.batch_size * cfg.grad_accum}")
-    t0, running, stopped_early = time.time() - 60 * elapsed0, [], False     # minutes are cumulative over resumes
+    t0, running, running_aux, stopped_early = time.time() - 60 * elapsed0, [], [], False     # minutes are cumulative over resumes
     while step < total:
         for _ in range(cfg.grad_accum):
             b = next(it)
             b = {k: (v.to(device, non_blocking=True) if torch.is_tensor(v) else v) for k, v in b.items()}
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=cfg.bf16):
-                loss = model(b["spec"], b["input_ids"], b["attention_mask"], b["labels"]).loss
+                out = model(b["spec"], b["input_ids"], b["attention_mask"], b["labels"],
+                            maccs=b["maccs"] if cfg.aux_weight > 0 else None)
+            loss = out.loss                              # with the aux head: lm + aux_weight * maccs
             if not torch.isfinite(loss):
                 raise FloatingPointError(f"non-finite loss at step {step}")
             (loss / cfg.grad_accum).backward()
-            running.append(loss.item())
+            if cfg.aux_weight > 0:                       # log the LM part so runs stay comparable
+                running.append(out.lm_loss.item())
+                running_aux.append(out.maccs_loss.item())
+            else:
+                running.append(loss.item())
         torch.nn.utils.clip_grad_norm_(params, cfg.clip)
         opt.step()
         sched.step()
@@ -196,10 +206,14 @@ def train(cfg: Config, model, train_loader, val_loader, run_dir: Path, device, a
         if step % cfg.log_every == 0:
             row = {"step": step, "train_loss": float(np.mean(running)),
                    "lr": opt.param_groups[0]["lr"], "minutes": (time.time() - t0) / 60}
+            aux_txt = ""
+            if running_aux:
+                row["maccs_loss"] = float(np.mean(running_aux))
+                aux_txt = f" | maccs {row['maccs_loss']:.3f}"
             _append(run_dir / "log.jsonl", row)
-            print(f"step {step}/{total} | loss {row['train_loss']:.3f} | lr {row['lr']:.2e} "
+            print(f"step {step}/{total} | loss {row['train_loss']:.3f}{aux_txt} | lr {row['lr']:.2e} "
                   f"| {row['minutes']:.1f} min", flush=True)
-            running = []
+            running, running_aux = [], []
 
         if step % cfg.eval_every == 0 or step == total:
             ev = evaluate_step(model, val_loader, device, alone)

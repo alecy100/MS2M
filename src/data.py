@@ -126,6 +126,25 @@ def build_token_cache(smiles, tokenizer, bos_id: int, eos_id: int, chunk: int = 
 
 
 # --------------------------------------------------------------------------- #
+# MACCS labels (done once per unique molecule; only for the auxiliary head)
+# --------------------------------------------------------------------------- #
+def build_maccs_cache(smiles) -> dict:
+    """{smiles: float32 array (166,)} of MACCS keys (bit 0 of RDKit's 167 is always 0, so dropped)."""
+    from rdkit.Chem import MACCSkeys
+    cache, n_bad = {}, 0
+    for s in dict.fromkeys(smiles):
+        mol = Chem.MolFromSmiles(s)
+        if mol is None:
+            n_bad += 1
+            cache[s] = np.zeros(166, dtype=np.float32)
+        else:
+            cache[s] = np.array(list(MACCSkeys.GenMACCSKeys(mol)), dtype=np.float32)[1:]
+    if n_bad:
+        print(f"WARNING: {n_bad} SMILES could not be parsed; their MACCS labels are all zeros")
+    return cache
+
+
+# --------------------------------------------------------------------------- #
 # Dataset + collate
 # --------------------------------------------------------------------------- #
 def _parse(s: str) -> np.ndarray:
@@ -135,7 +154,7 @@ def _parse(s: str) -> np.ndarray:
 class SpecSmilesDataset(Dataset):
     def __init__(self, df: pd.DataFrame, pre, token_cache: dict,
                  augment: Augment | None = None, max_len: int | None = None,
-                 exclude: set | None = None):
+                 exclude: set | None = None, maccs_cache: dict | None = None):
         """max_len: if set, drop samples whose token sequence (with BOS/EOS) is longer.
         exclude: set of SMILES strings to drop (e.g. those the tokenizer cannot represent).
         Use both for train only; never drop validation/test samples."""
@@ -151,6 +170,7 @@ class SpecSmilesDataset(Dataset):
 
         self.pre = pre
         self.cache = token_cache
+        self.maccs_cache = maccs_cache      # None = no MACCS labels in the samples
         self.augment = augment if (augment is not None and augment.active) else None
         self.mz = [_parse(s) for s in df["mzs"]]
         self.inten = [_parse(s) for s in df["intensities"]]
@@ -174,12 +194,15 @@ class SpecSmilesDataset(Dataset):
             mz, inten = augment_peaks(mz, inten, self.augment, self._get_rng())
         peaks = np.stack([mz, inten], axis=1)                       # (n, 2)
         spec = self.pre(peaks, prec_mz=float(self.prec[i]), high_form=True)   # (61, 2)
-        return {
+        item = {
             "spec": torch.from_numpy(np.ascontiguousarray(spec)),
             "ids": self.cache[self.smiles[i]],
             "smiles": self.smiles[i],
             "inchikey": self.inchikey[i],
         }
+        if self.maccs_cache is not None:
+            item["maccs"] = torch.from_numpy(self.maccs_cache[self.smiles[i]])
+        return item
 
 
 def collate(batch, pad_id: int):
@@ -194,7 +217,7 @@ def collate(batch, pad_id: int):
     labels = input_ids.clone()
     labels[attention_mask == 0] = -100      # mask by attention mask, not by id (pad id == eos id here)
     labels[:, 0] = -100                     # BOS is not predicted from the prefix
-    return {
+    out = {
         "spec": torch.stack([b["spec"] for b in batch]),
         "input_ids": input_ids,
         "attention_mask": attention_mask,
@@ -202,11 +225,14 @@ def collate(batch, pad_id: int):
         "smiles": [b["smiles"] for b in batch],
         "inchikey": [b["inchikey"] for b in batch],
     }
+    if "maccs" in batch[0]:
+        out["maccs"] = torch.stack([b["maccs"] for b in batch])
+    return out
 
 
 def make_loaders(df, pre, token_cache, pad_id: int, batch_size: int = 64,
                  augment: Augment | None = None, train_max_len: int | None = None,
-                 train_exclude: set | None = None,
+                 train_exclude: set | None = None, maccs_cache: dict | None = None,
                  num_workers: int = 2, folds=("train", "val", "test")) -> dict:
     loaders = {}
     for fold in folds:
@@ -215,7 +241,8 @@ def make_loaders(df, pre, token_cache, pad_id: int, batch_size: int = 64,
         ds = SpecSmilesDataset(sub, pre, token_cache,
                                augment=augment if is_train else None,
                                max_len=train_max_len if is_train else None,
-                               exclude=train_exclude if is_train else None)
+                               exclude=train_exclude if is_train else None,
+                               maccs_cache=maccs_cache)
         loaders[fold] = DataLoader(
             ds, batch_size=batch_size, shuffle=is_train, drop_last=is_train,
             num_workers=num_workers, pin_memory=True,
