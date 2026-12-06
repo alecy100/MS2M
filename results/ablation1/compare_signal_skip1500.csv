@@ -1,0 +1,25 @@
+,factor,context,metric,correct_change,mismatched_change,signal_change,ci_low,ci_high
+0,aux head: aux − no aux,"resampler-8, stage 1",tanimoto_top1,-0.01,-0.003,-0.006,-0.014,0.001
+1,aux head: aux − no aux,"resampler-8, stage 1",tanimoto_best,-0.003,-0.001,-0.002,-0.01,0.006
+2,aux head: aux − no aux,"resampler-8, stage 2",tanimoto_top1,-0.01,-0.003,-0.006,-0.016,0.003
+3,aux head: aux − no aux,"resampler-8, stage 2",tanimoto_best,-0.011,-0.002,-0.01,-0.02,0.0
+4,aux head: aux − no aux,"MLP, stage 1",tanimoto_top1,-0.002,-0.002,-0.0,-0.006,0.005
+5,aux head: aux − no aux,"MLP, stage 1",tanimoto_best,-0.002,0.0,-0.002,-0.01,0.005
+6,aux head: aux − no aux,"MLP, stage 2",tanimoto_top1,0.002,-0.001,0.003,-0.006,0.012
+7,aux head: aux − no aux,"MLP, stage 2",tanimoto_best,0.001,-0.003,0.004,-0.004,0.013
+8,bridge: MLP − resampler-8,"no aux, stage 1",tanimoto_top1,-0.03,-0.018,-0.011,-0.019,-0.004
+9,bridge: MLP − resampler-8,"no aux, stage 1",tanimoto_best,-0.025,-0.011,-0.014,-0.024,-0.005
+10,bridge: MLP − resampler-8,"no aux, stage 2",tanimoto_top1,-0.004,-0.002,-0.002,-0.012,0.007
+11,bridge: MLP − resampler-8,"no aux, stage 2",tanimoto_best,-0.004,0.003,-0.007,-0.018,0.004
+12,bridge: MLP − resampler-8,"aux, stage 1",tanimoto_top1,-0.022,-0.017,-0.005,-0.012,0.001
+13,bridge: MLP − resampler-8,"aux, stage 1",tanimoto_best,-0.024,-0.01,-0.014,-0.023,-0.005
+14,bridge: MLP − resampler-8,"aux, stage 2",tanimoto_top1,0.007,0.001,0.007,-0.003,0.017
+15,bridge: MLP − resampler-8,"aux, stage 2",tanimoto_best,0.008,0.001,0.007,-0.002,0.016
+16,stage: stage 2 − stage 1,"resampler-8, no aux",tanimoto_top1,0.039,0.024,0.016,0.006,0.026
+17,stage: stage 2 − stage 1,"resampler-8, no aux",tanimoto_best,0.021,0.007,0.014,0.002,0.026
+18,stage: stage 2 − stage 1,"resampler-8, aux",tanimoto_top1,0.039,0.023,0.016,0.007,0.024
+19,stage: stage 2 − stage 1,"resampler-8, aux",tanimoto_best,0.012,0.007,0.006,-0.005,0.016
+20,stage: stage 2 − stage 1,"MLP, no aux",tanimoto_top1,0.065,0.04,0.025,0.015,0.035
+21,stage: stage 2 − stage 1,"MLP, no aux",tanimoto_best,0.042,0.021,0.021,0.01,0.032
+22,stage: stage 2 − stage 1,"MLP, aux",tanimoto_top1,0.069,0.041,0.028,0.017,0.038
+23,stage: stage 2 − stage 1,"MLP, aux",tanimoto_best,0.044,0.017,0.027,0.017,0.038

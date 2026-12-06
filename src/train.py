@@ -84,6 +84,25 @@ def fixed_subset(n: int, total: int, seed: int = 0) -> list:
     return np.random.default_rng(seed).permutation(total)[:min(n, total)].tolist()
 
 
+def molecule_disjoint_subset(ds, n: int, val_n: int, seed: int = 0) -> list:
+    """n spectra of `ds` (the val dataset) whose molecules are absent from the early-stopping subset.
+
+    The early-stopping subset is fixed_subset(val_n, len(ds)), exactly what make_val_loader uses. A molecule is its
+    InChIKey first block (connectivity), as in data.check_split, so stereoisomers count as the same molecule.
+    Walks a seed-`seed` permutation and keeps every spectrum whose molecule is not in that subset.
+    """
+    mol = lambda i: ds.inchikey[i][:14]
+    es = fixed_subset(val_n, len(ds))
+    es_mols = {mol(i) for i in es}
+    order = np.random.default_rng(seed).permutation(len(ds)).tolist()
+    idx = [i for i in order if mol(i) not in es_mols][:n]
+    if len(idx) < n:
+        raise ValueError(f"only {len(idx)} spectra have molecules outside the early-stopping subset; asked for {n}")
+    overlap = {mol(i) for i in idx} & es_mols
+    assert not overlap and not set(idx) & set(es), f"overlap with early-stopping subset: {len(overlap)} molecules"
+    return idx
+
+
 def make_val_loader(loaders, cfg: Config, pad: int) -> DataLoader:
     ds = loaders["val"].dataset
     return DataLoader(Subset(ds, fixed_subset(cfg.val_n, len(ds))), batch_size=cfg.batch_size,
@@ -295,14 +314,19 @@ def load_for_eval(cfg: Config, device):
 
 
 def generate_eval(cfg: Config, n_spectra: int = 300, n_candidates: int = 25, seed: int = 0,
-                  split: str = "val", temperature: float = 1.0, device=None, skip: int = 0) -> dict:
+                  split: str = "val", temperature: float = 1.0, device=None, skip: int = 0,
+                  molecule_disjoint: bool = False) -> dict:
     """Sample candidates for a fixed subset of `split`, write them to a jsonl file, score them.
 
     Use split="val" while developing. split="test" is for the single final model, once.
     skip=cfg.val_n takes the spectra right after the fixed subset used for validation loss and early
-    stopping, so generation is scored on spectra that never influenced checkpoint selection.
+    stopping: disjoint by spectrum, but other spectra of the same molecules can be in that subset.
+    molecule_disjoint=True (val only) takes spectra whose molecules are absent from the early-stopping subset,
+    so nothing in the scored set influenced checkpoint selection. Files are tagged _moldisj<val_n>.
     skip=0 (default) reproduces the original subset, which is contained in that early-stopping subset.
     """
+    if molecule_disjoint and (skip or split != "val"):
+        raise ValueError("molecule_disjoint=True is for split='val' and replaces skip; pass skip=0")
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     if split == "test":
         print("NOTE: scoring on the TEST fold. Do this once, for the final configuration only.")
@@ -312,10 +336,14 @@ def generate_eval(cfg: Config, n_spectra: int = 300, n_candidates: int = 25, see
     ds = loaders[split].dataset
     if skip + n_spectra > len(ds):
         raise ValueError(f"skip={skip} + n_spectra={n_spectra} exceeds the {len(ds)} spectra in '{split}'")
-    idx = fixed_subset(skip + n_spectra, len(ds), seed)[skip:]   # same ordering as make_val_loader for seed=0
+    if molecule_disjoint:
+        idx = molecule_disjoint_subset(ds, n_spectra, cfg.val_n, seed)
+    else:
+        idx = fixed_subset(skip + n_spectra, len(ds), seed)[skip:]   # same ordering as make_val_loader for seed=0
     torch.manual_seed(seed)
     tag = "" if temperature == 1.0 else f"_T{temperature}"      # different temperatures never share a file
     tag += f"_skip{skip}" if skip else ""                       # nor do different spectrum subsets
+    tag += f"_moldisj{cfg.val_n}" if molecule_disjoint else ""
     out = run_dir / f"gen_{split}{tag}.jsonl"
     E.generate_file(model, tokenizer, ds, idx, out, device, n=n_candidates, temperature=temperature)
     df, summary = E.score_file(out)
