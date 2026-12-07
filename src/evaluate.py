@@ -65,6 +65,73 @@ def tanimoto(smiles_a, smiles_b):
     return float(DataStructs.TanimotoSimilarity(_MORGAN.GetFingerprint(ma), _MORGAN.GetFingerprint(mb)))
 
 
+# --------------------------------------------------------------------------- #
+# Layer 1b: error analysis (pure SMILES functions, no model, no torch)
+# --------------------------------------------------------------------------- #
+def failure_type(smiles):
+    """None if `smiles` is a valid molecule, else why RDKit rejected it.
+
+    Categories: "empty", "syntax" (parse failure: parentheses, ring closures), "kekulization"
+    (an aromatic ring RDKit cannot kekulize), "valence" (too many bonds on an atom), "other".
+    """
+    if not smiles:
+        return "empty"
+    RDLogger.DisableLog("rdApp.*")
+    m = Chem.MolFromSmiles(smiles, sanitize=False)
+    if m is None:
+        return "syntax"
+    try:
+        Chem.SanitizeMol(m)
+        return None
+    except Chem.KekulizeException:
+        return "kekulization"
+    except Chem.AtomValenceException:
+        return "valence"
+    except Exception:
+        return "other"
+
+
+def formula(smiles):
+    """Molecular formula in Hill notation, or None if `smiles` is not a valid molecule."""
+    from rdkit.Chem import rdMolDescriptors
+    m = _mol(smiles)
+    return rdMolDescriptors.CalcMolFormula(m) if m is not None else None
+
+
+def exact_mass(smiles):
+    """Monoisotopic mass of the neutral molecule, or None if `smiles` is not valid.
+
+    About 0.0005 Da above MassSpecGym's `parent_mass` column for the same molecule (a different
+    electron-mass convention), which is negligible next to the whole-Dalton errors of a wrong molecule.
+    """
+    from rdkit.Chem import Descriptors
+    m = _mol(smiles)
+    return float(Descriptors.ExactMolWt(m)) if m is not None else None
+
+
+def nn_similarity(query_smiles, ref_smiles, progress_every=0):
+    """For each query SMILES, the highest Tanimoto to any molecule in `ref_smiles` (0.0 if invalid).
+
+    Used to measure how far a test molecule is from the training set. Reference fingerprints are
+    computed once; invalid or duplicate references are dropped.
+    """
+    ref_fp = []
+    for s in dict.fromkeys(ref_smiles):
+        m = _mol(s)
+        if m is not None:
+            ref_fp.append(_MORGAN.GetFingerprint(m))
+    if not ref_fp:
+        raise ValueError("no valid reference molecules")
+    out = []
+    for i, s in enumerate(query_smiles, 1):
+        m = _mol(s)
+        out.append(0.0 if m is None else
+                   float(max(DataStructs.BulkTanimotoSimilarity(_MORGAN.GetFingerprint(m), ref_fp))))
+        if progress_every and i % progress_every == 0:
+            print(f"  nn_similarity {i}/{len(query_smiles)}", flush=True)
+    return np.array(out)
+
+
 def rank_candidates(cands, logps=None):
     """Unique valid candidates (by canonical SMILES), best first.
 

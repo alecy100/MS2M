@@ -1,0 +1,6 @@
+tier,n,fraction
+exact match (connectivity),0,0.0
+near miss (Tanimoto >= 0.6),21,0.007
+partial (0.3-0.6),205,0.06833333333333333
+unrelated (< 0.3),2774,0.9246666666666666
+no valid candidate,0,0.0

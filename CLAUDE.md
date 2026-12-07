@@ -81,31 +81,33 @@ Known limitations to state: greedy sequential design (tuning assumes the bridge 
 ## Still to do
 
 - Error-analysis code and notebook (rubric item 4).
-- Evaluation of the MACCS head itself: per-bit AUROC/F1 against a base-rate baseline (rubric item 13 should read as interpretability, not just an extra loss).
-- A stronger baseline than "decoder alone" if item 15 is used.
-- Technical video explaining GP-MoLFormer (item 10).
 
-## Course rubric (select 15 items, at most 73 points awarded; 14 and 15 are backups)
+## Course rubric (select 15 items, at most 73 points awarded)
+
+Evidence rule: no two items may point to the same code lines (the same file is fine). Items 2 and 7 are approved to stack.
 
 | # | Item | Pts | Evidence |
 |---|---|---|---|
 | 1 | GPU/CUDA training | 3 | `device=cuda` |
-| 2 | Fine-tuned a transformer LM for the task | 7 | GP-MoLFormer (LoRA stage) |
+| 2 | Fine-tuned a transformer LM for the task | 7 | GP-MoLFormer stage 2 (LoRA) training and results |
 | 3 | ML in a specialized domain | 7 | Chemistry |
-| 4 | Error analysis with visualization | 7 | Failure breakdown |
-| 5 | Compared architectures, controlled setup | 7 | MLP vs resampler-8 |
-| 6 | Ablation of at least two design choices | 7 | SSL vs embedding weights; stage 1 vs stage 2 |
-| 7 | PEFT (LoRA) | 3 | LoRA on GP-MoLFormer |
-| 8 | Custom generation with sampling | 5 | Top-25 sampling, custom temperature |
-| 9 | Multi-stage pipeline | 7 | MS encoder to SMILES decoder |
-| 10 | Pretrained-model mechanism in walkthrough | 3 | GP-MoLFormer video |
-| 11 | Regularization (>= two of L1/L2, dropout, early stopping) | 5 | Early stopping, weight decay, dropout (confirm what is active) |
-| 12 | Systematic hyperparameter tuning (>= 3 configs) | 5 | Temperature, LoRA rank |
-| 13 | Auxiliary interpretability model | 7 | MACCS head |
-| 14 | Batch/layer norm (backup) | 3 | LayerNorm in bridges and MACCS head |
-| 15 | Baseline model (backup) | 3 | TBD |
+| 4 | Error analysis with visualization | 7 | Failure breakdown (not started) |
+| 5 | Compared architectures, controlled setup | 7 | MLP vs resampler-8 (Ablation 1 results) |
+| 6 | Ablation of at least two design choices | 7 | Stage 1 vs stage 2 (frozen vs LoRA decoder); MACCS auxiliary loss on vs off (Ablation 1) |
+| 7 | PEFT (LoRA) | 3 | `apply_lora` (stacks with item 2) |
+| 8 | Custom generation with sampling | 5 | `sample_candidates` (custom loop, temperature) |
+| 9 | Multi-stage pipeline | 7 | `build_model`, `SpecToSmiles.encode` / `forward` (DreaMS -> bridge -> GP-MoLFormer) |
+| 10 | Modular code design | 3 | `Config` dataclass, `src/` modules, reusable `run` / `generate_eval` |
+| 11 | Regularization (>= two of L1/L2, dropout, early stopping) | 5 | Early stopping and weight decay in every run; dropout 0.1 in the MLP bridge (Ablation 1) |
+| 12 | Systematic hyperparameter tuning (>= 3 configs) | 5 | LoRA rank x temperature grid |
+| 13 | Tracked and visualized training curves | 3 | `log.jsonl` / `evals.jsonl` logging and the training-curve plots |
+| 14 | Batch/layer norm | 3 | `out_norm` LayerNorm in the bridges |
+| 15 | Learning rate scheduling | 3 | `lr_factor` (linear warmup + cosine decay) with `LambdaLR` |
 
-Items 1-13 total exactly 73 points, so there is no slack if one falls through. Dropout notes for item 11: `proj_dropout` applies to the MLP bridge only and `lora_dropout` defaults to 0.0. AdamW weight decay is decoupled, which some graders may not count as an L2 penalty.
+Total: 75 points (2 above the 73 cap). Items 4 (7) and 11 (5) are the ones at risk; losing either drops below 73.
+Item 11 notes: the final model (resampler-8, rank 16) has no dropout (resampler attention dropout 0.0, `lora_dropout=0.0`;
+`proj_dropout` applies to the MLP bridge only). AdamW weight decay is decoupled, which some graders may not count as an L2 penalty.
+With item 6 resting on stage + aux, Ablation 2 (SSL vs embedding weights) is no longer required by the rubric.
 
 ## Working agreements
 

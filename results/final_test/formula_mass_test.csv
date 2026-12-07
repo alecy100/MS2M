@@ -1,0 +1,6 @@
+quantity,value
+top-1 has the correct formula,"0.002 [0.000, 0.003]"
+any of the 25 has the correct formula,"0.017 [0.012, 0.021]"
+top-1 mass within 0.01 Da,"0.003 [0.002, 0.006]"
+median |mass error| of top-1 (Da),63.9
+top-1 mass too low / too high,67.0% / 32.7%
