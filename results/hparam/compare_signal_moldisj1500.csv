@@ -1,0 +1,9 @@
+cell,vs,metric,correct_change,mismatched_change,signal_change,ci_low,ci_high
+"rank 4, T=0.3","rank 8, T=0.7",tanimoto_top1,0.006,0.004,0.002,-0.005,0.01
+"rank 4, T=0.3","rank 8, T=0.7",tanimoto_best,-0.001,-0.011,0.01,0.002,0.017
+"rank 8, T=0.3","rank 8, T=0.7",tanimoto_top1,0.008,0.007,0.001,-0.005,0.007
+"rank 8, T=0.3","rank 8, T=0.7",tanimoto_best,-0.004,-0.009,0.005,-0.003,0.012
+"rank 16, T=0.5","rank 8, T=0.7",tanimoto_top1,0.011,0.006,0.005,-0.002,0.012
+"rank 16, T=0.5","rank 8, T=0.7",tanimoto_best,0.01,0.001,0.009,0.0,0.019
+"rank 32, T=0.3","rank 8, T=0.7",tanimoto_top1,-0.001,-0.001,0.0,-0.007,0.008
+"rank 32, T=0.3","rank 8, T=0.7",tanimoto_best,-0.007,-0.014,0.006,-0.002,0.015
