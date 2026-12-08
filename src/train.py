@@ -12,6 +12,8 @@ Everything a run produces lives in models/checkpoints/<cfg.name>/:
     best.pt       trainable weights only      metrics.json final summary (also marks the run as finished)
 
 Re-running a finished run returns its metrics.json; an unfinished run resumes from last.pt.
+
+AI usage: AI used for autocomplete, refactoring, debugging. Difficult or verbose implementations like training loop were AI assisted.
 """
 from __future__ import annotations
 

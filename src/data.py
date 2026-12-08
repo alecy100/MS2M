@@ -10,6 +10,8 @@ Pipeline per sample:
 Augmentation happens BEFORE the preprocessor on purpose: the preprocessor adds the
 zero padding, and DreaMS reads m/z == 0 as "padding", so nothing may touch the
 padded rows afterwards (e.g. DreaMS's built-in mz-shift augmentation would).
+
+AI usage: AI used for autocomplete, refactoring, debugging, especially for the preprocessing steps.
 """
 from __future__ import annotations
 

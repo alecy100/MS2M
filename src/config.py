@@ -2,6 +2,8 @@
 
 Configs are plain JSON on disk (models/configs/*.json) and are copied next to every run's
 checkpoints, so any result can be traced back to the exact settings that produced it.
+
+AI usage: AI used for refactoring.
 """
 from __future__ import annotations
 

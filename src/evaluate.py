@@ -8,6 +8,8 @@ Two layers:
 
 Generation is the expensive part, so it is split from scoring: generate once to a file,
 then score (and re-score, with different metric definitions) in seconds.
+
+AI usage: AI used for autocomplete, refactoring, debugging. Metrics and sampler helpers were written with AI assistance at the direction of the authors.
 """
 from __future__ import annotations
 

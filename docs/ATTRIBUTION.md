@@ -17,4 +17,4 @@ N. Carion, F. Massa, G. Synnaeve, N. Usunier, A. Kirillov, and S. Zagoruyko, “
 J.-B. Alayrac et al., “Flamingo: A Visual Language Model for Few-Shot Learning,” Apr. 29, 2022. Accessed: Dec. 08, 2026. [Online]. Available: https://arxiv.org/abs/2204.14198v2
 
 # AI Assistance
-We used an AI coding agent (Claude Code) to write training and analysis notebooks. The source files under `src/` and `models/` were initially contributed by the authors, with AI assistance to refactor and debug. Evaluation metrics in `evaluate.py` were written with significant AI assistance.
+We used an AI coding agent (Claude Code) to write the training and analysis notebooks. The source files under `src/` and `models/` involved AI-assisted autocomplete, refactoring, and debugging with user-provided code skeletons or scaffolds. Evaluation metrics in `evaluate.py` were written with significant AI assistance.

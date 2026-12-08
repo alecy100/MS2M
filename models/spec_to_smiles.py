@@ -13,6 +13,8 @@ Bridge interface (all bridges follow it):
     set the prefix scale to match the decoder's token embeddings at init.
 
 To add a bridge: write the class, add it to BRIDGES.
+
+AI usage: AI used for autocomplete, refactoring, debugging.
 """
 from __future__ import annotations
 
