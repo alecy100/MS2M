@@ -76,7 +76,7 @@ Video links are below since they exceed the GitHub file size limit.
 | Video | Length | Link |
 |---|---|---|
 | Demo | 4:24 | https://youtu.be/NfuiO344AWA |
-| Technical walkthrough | — | _TODO_ |
+| Technical walkthrough | 9:36 | https://youtu.be/KMwPcDtP48c |
 
 ## Evaluation
 
