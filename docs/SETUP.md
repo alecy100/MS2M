@@ -5,8 +5,8 @@ Step-by-step installation for **MS2M** (De-Novo Generation of Molecular Structur
 Everything runs in a single Conda environment named `dreams`.
 
 > **Note:** The DreaMS library is not on PyPI and has to be
-> built on your machine, and it pins older versions of several packages. Installing from a 
-> environment.yml tends to resolve to newer versions that then break DreaMS. Follow the steps below
+> built on your machine, and it pins older versions of several packages. We provided an environment.yml, but we don't recommend 
+> installing from it, since tends to resolve to newer versions that then break DreaMS. Follow the steps below
 > instead; they are adapted from the DreaMS authors' instructions to fit this project.
 
 ## 1. Install DreaMS (the spectrum encoder)

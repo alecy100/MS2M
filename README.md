@@ -4,7 +4,7 @@ MS2M predicts a molecule's structure directly from its tandem mass spectrum. Giv
 it generates SMILES strings — a text representation of chemical structure — with no candidate
 database and no molecular formula supplied as a hint. The aim is to support structure
 elucidation in biology and chemistry, where unknown compounds are a routine bottleneck in
-drug discovery and metabolomics.
+drug discovery and metabolomics. Our goal is to de-novo predict molecular structure, as accurately as possible.
 
 ## What it Does
 

@@ -12,5 +12,9 @@ J. Ross et al., “GP-MoLFormer: A Foundation Model for Molecular Generation,”
 
 B. Roshan, C. Kamran, Q. Fournier, B. N. Pravinbhai, and S. Chandar, “A Large Scale Investigation of Scaling Limits in Chemical Language Models,” Aug. 19, 2025. Accessed: Nov. 26, 2026. [Online]. Available: https://arxiv.org/abs/2508.13408v3
 
+N. Carion, F. Massa, G. Synnaeve, N. Usunier, A. Kirillov, and S. Zagoruyko, “End-to-End Object Detection With Transformers,” arXiv:2005.12872 [cs], May 2020, Accessed: Dec. 08, 2026. [Online]. Available: https://arxiv.org/abs/2005.12872
+
+J.-B. Alayrac et al., “Flamingo: A Visual Language Model for Few-Shot Learning,” Apr. 29, 2022. Accessed: Dec. 08, 2026. [Online]. Available: https://arxiv.org/abs/2204.14198v2
+
 # AI Assistance
-We used an AI coding agent (Claude Code) to assist in writing up training and analysis notebooks, particularly for the statistical tests and visualizations. The source files under `src/` and `models/` were contributed primarily by the authors, with some AI assistance to refactor and debug. Evaluation metrics in `evaluate.py` were written with significant AI assistance.
+We used an AI coding agent (Claude Code) to write training and analysis notebooks. The source files under `src/` and `models/` were initially contributed by the authors, with AI assistance to refactor and debug. Evaluation metrics in `evaluate.py` were written with significant AI assistance.
